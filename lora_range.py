@@ -1,4 +1,4 @@
-"""Estimate how far LoRa will reach (Appendix B)"""
+"""How far LoRa will reach"""
 import math
 
 # Speed of light (m/s)
@@ -33,7 +33,7 @@ def dbm(mw):
 
 
 def airtime(nbytes, bw, sf, cr, preamble=16):
-    """Seconds on the air for one packet (Semtech)"""
+    """Seconds on the air (Semtech)"""
     ts = 2**sf / (bw * 1000)
     de = 1 if ts > 0.016 else 0
     bits = 8 * nbytes - 4 * sf + 44
@@ -43,15 +43,15 @@ def airtime(nbytes, bw, sf, cr, preamble=16):
 
 
 def sensitivity(bw, sf, nf=6.0):
-    """Weakest readable signal (dBm)"""
-    # nf is the noise the receiver adds
+    """Weakest signal it reads (dBm)"""
+    # nf: noise the receiver adds
     snr = 10 - 2.5 * sf
     noise = -174 + 10 * math.log10(bw * 1000)
     return noise + nf + snr
 
 
 def free_space(d):
-    """Loss with a clear path (dB). d is in meters"""
+    """Clear-view loss (dB), d in m"""
     return 20 * math.log10(4 * math.pi * d / LAM)
 
 
@@ -62,7 +62,7 @@ def two_ray(d, h1, h2):
 
 
 def reach(loss_db, h1=None, h2=None):
-    """Distance (m) that loses loss_db"""
+    """Distance (m) for a given loss"""
     d_free = LAM / (4 * math.pi) * 10**(loss_db / 20)
     if h1 is None:
         return d_free
@@ -72,7 +72,7 @@ def reach(loss_db, h1=None, h2=None):
 
 def horizon(h1, h2):
     """Farthest line of sight (m)"""
-    # Earth's radius, stretched because radio bends
+    # Earth's radius x 4/3 (bending)
     re = 4 / 3 * 6_371_000
     a, b = math.sqrt(h1), math.sqrt(h2)
     return math.sqrt(2 * re) * (a + b)
@@ -80,13 +80,13 @@ def horizon(h1, h2):
 
 def fresnel(d1, d2):
     """Radius (m) of the bulge"""
-    # d1 and d2: distance (m) from each end
+    # d1, d2: meters from each end
     return math.sqrt(LAM * d1 * d2 / (d1 + d2))
 
 
 def knife_edge(h, d1, d2):
-    """Loss (dB) over a ridge (P.526)"""
-    # h: how far (m) it is above the line
+    """Loss (dB) over a ridge"""
+    # h: meters above the line
     v = h * math.sqrt(2 / LAM * (1 / d1 + 1 / d2))
     if v <= -0.78:
         return 0.0
@@ -96,17 +96,17 @@ def knife_edge(h, d1, d2):
 
 
 def woods(d, gamma=0.17, am=26.5):
-    """Loss (dB) through d (m) of forest (P.833)"""
+    """Loss (dB) in d (m) of forest"""
     return am * (1 - math.exp(-d * gamma / am))
 
 
 def street(loss_db):
-    """City street, half the time (m)"""
+    """City street, half the time"""
     return 10 ** ((loss_db - 74.85) / 27.5)
 
 
 def forest_path(loss_db):
-    """Forest path, half the time (m)"""
+    """Forest path, half the time"""
     return 10 ** ((loss_db - 95.52) / 20.3)
 
 
@@ -115,28 +115,28 @@ def beach(loss_db):
     return 10 ** ((loss_db - 43.96) / 36.2)
 
 
-# The discounts for open and closed-in places (dB)
+# Discounts (dB): open, closed-in
 OPEN = 30
 CLOSED = 50
 
 
 def left(mw, preset, loss_db, discount=OPEN):
     """What is left (dB)"""
-    # 15 or more: likely. 0 to 15: even odds
+    # 15+: likely. 0 to 15: even odds
     bw, sf, cr = PRESETS[preset]
     budget = dbm(mw) - sensitivity(bw, sf)
     return budget - loss_db - discount
 
 
 if __name__ == "__main__":
-    # Two 18 mW nodes on ridges 3 miles apart
+    # 18 mW, two ridges 3 miles apart
     ridge = left(18, "LongTurbo", free_space(3 * MI))
     print("Ridge, 3 miles:", round(ridge, 1), "dB")
-    # Both at 5 feet, 1/4 mile apart in town
+    # Town, both at 5 ft, 1/4 mile
     loss = two_ray(0.25 * MI, 5 * FT, 5 * FT)
     town = left(18, "LongTurbo", loss, CLOSED)
     print("Town, 1/4 mile:", round(town, 1), "dB")
-    # Air time for 20 letters (22 + 20 bytes)
+    # 20 letters (22 + 20 bytes)
     for name, (bw, sf, cr) in PRESETS.items():
         t = airtime(42, bw, sf, cr)
         print(f"{name}: {t:.2f} s")
